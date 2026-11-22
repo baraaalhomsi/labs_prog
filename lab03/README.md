@@ -37,3 +37,27 @@ python -m labs.lab3.main
 
 Рекомендуется перед сдачей самостоятельно прочитать классы и быть готовым объяснить,
 почему каждый паттерн применён именно в этом месте.
+
+
+# Лабораторная работа 5 — Автоматизированное тестирование
+
+Для лабораторной 5 добавлены автоматические тесты для трех паттернов:
+
+- Singleton — `tests/test_patterns.py::TestSingleton`
+- Proxy — `tests/test_patterns.py::TestProxy`
+- Chain of Responsibility — `tests/test_patterns.py::TestChainOfResponsibility`
+
+Используются `pytest`, `assert`, `Mock` из `unittest.mock` и параметризованные тесты.
+
+Установка зависимостей:
+
+```bash
+python -m pip install -r requirements.txt
+```
+
+Запуск всех тестов одной командой:
+
+```bash
+pytest
+```
+

@@ -3,7 +3,7 @@ import unittest
 from labs.lab3.core.dice import Dice
 from labs.lab3.hero.builder import HeroBuilder
 from labs.lab3.hero.hero_class import HeroClass
-from labs.lab3.items.catalog import create_default_catalog, TRAINING_SWORD, IRON_SWORD
+from labs.lab3.items.catalog import create_default_catalog, TRAINING_SWORD, LINEN_ROBE
 from labs.lab3.items.enchantment import SHARP
 from labs.lab3.kits.factories import WarriorKitFactory, RangerKitFactory
 from labs.lab3.world.locations import Forest, Crypt
@@ -44,8 +44,8 @@ class Lab3Tests(unittest.TestCase):
         self.assertEqual(len(original.enchantments), 0)
 
     def test_merchant_buy_and_sell(self):
-        merchant = Merchant(self.catalog, [IRON_SWORD])
-        item = merchant.buy(self.hero, IRON_SWORD)
+        merchant = Merchant(self.catalog, [LINEN_ROBE])
+        item = merchant.buy(self.hero, LINEN_ROBE)
         self.assertEqual(self.hero.gold, 50 - item.price)
         self.assertIn(item, self.hero.inventory)
         earned = merchant.sell(self.hero, item)
