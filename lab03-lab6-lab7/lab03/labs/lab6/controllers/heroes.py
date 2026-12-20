@@ -1,41 +1,34 @@
-from fastapi import APIRouter, Depends, Response, status
-from ..dependencies import get_game_service
-from ..service import GameApiService
-from ..requests import HeroCreateRequest
-from ..responses import HeroResponse, HeroSummaryResponse, SelectionResponse
+from urllib.parse import quote
 
-router = APIRouter(prefix="/api/v1/heroes", tags=["Heroes"])
+from fastapi import APIRouter, Response
 
-
-@router.get("", response_model=list[HeroSummaryResponse], summary="Список созданных героев")
-def list_heroes(service: GameApiService = Depends(get_game_service)):
-    return service.list_heroes()
+from ..api_error import ApiError
+from ..dependencies import Game
+from ..requests import CreateHeroRequest
+from ..responses import HeroResponse
 
 
-@router.post("", response_model=HeroResponse, status_code=status.HTTP_201_CREATED,
-             summary="Создать героя")
-def create_hero(payload: HeroCreateRequest, response: Response,
-                service: GameApiService = Depends(get_game_service)):
-    result = service.create_hero(payload.name, payload.hero_class)
-    response.headers["Location"] = f"/api/v1/heroes/{result['name']}"
-    return result
+router = APIRouter(prefix="/api/v1/heroes", tags=["Герои"])
 
 
-@router.get("/{name}", response_model=HeroResponse, summary="Получить состояние героя")
-def get_hero(name: str, service: GameApiService = Depends(get_game_service)):
-    return service.get_hero(name)
+@router.get("", summary="Список героев")
+def heroes(game: Game) -> list[HeroResponse]:
+    return game.heroes()
 
 
-@router.post("/{name}/select", response_model=SelectionResponse, summary="Выбрать героя")
-def select_hero(name: str, service: GameApiService = Depends(get_game_service)):
-    return {"selected": True, "hero": service.select_hero(name)}
+@router.get("/{heroName}", summary="Герой, инвентарь, экипировка и достижения",
+            responses={404: {"model": ApiError, "description": "Герой не найден"}})
+def hero(heroName: str, game: Game) -> HeroResponse:
+    return game.hero(heroName)
 
 
-@router.get("/selected/current", response_model=HeroResponse, summary="Получить выбранного героя")
-def get_selected_hero(service: GameApiService = Depends(get_game_service)):
-    return service.selected_hero()
-
-@router.delete("/{name}", status_code=status.HTTP_204_NO_CONTENT, response_class=Response,
-               summary="Удалить героя")
-def delete_hero(name: str, service: GameApiService = Depends(get_game_service)):
-    service.delete_hero(name)
+@router.post("", status_code=201, summary="Создать героя", responses={
+    201: {"description": "Герой создан", "headers": {"Location": {
+        "description": "Адрес созданного героя", "schema": {"type": "string"},
+    }}},
+    409: {"model": ApiError, "description": "HERO_NAME_TAKEN — имя уже занято"},
+})
+def create_hero(request: CreateHeroRequest, response: Response, game: Game) -> HeroResponse:
+    hero = game.create_hero(request)
+    response.headers["Location"] = f"/api/v1/heroes/{quote(hero.name, safe='')}"
+    return hero

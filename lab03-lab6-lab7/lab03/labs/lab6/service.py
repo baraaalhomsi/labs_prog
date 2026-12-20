@@ -1,109 +1,67 @@
-"""Application service. It coordinates HTTP requests with the existing game facade."""
-from threading import RLock
-
+"""Сервис API: вызывает игру через фасад и отдаёт наружу DTO."""
 from labs.lab3.game_facade import GameFacade
-from labs.lab3.hero.hero_class import HeroClass
-from labs.lab3.hero.repository import HeroRepository, InMemoryHeroRepository
+from labs.lab3.hero.hero import Hero
+from labs.lab3.items.item import Item
 
-from .api_error import ApiError
+from .inventory_errors import InventoryIndexError
 from .mapper import ApiMapper
+from .requests import CreateHeroRequest, ExpeditionRequest, InventoryRequest, PurchaseRequest
 
 
 class GameApiService:
-    def __init__(self, facade: GameFacade | None = None,
-                 repository: HeroRepository | None = None):
-        self.facade = facade or GameFacade()
-        # Лаба 7: героев и их достижения хранит репозиторий. По умолчанию это память процесса
-        # (так работают тесты лабы 6), а сервер запускается с репозиторием на БД (см. storage.py).
-        self._repository = repository or InMemoryHeroRepository()
-        self._selected_hero: str | None = None
-        self._lock = RLock()
+    def __init__(self, game: GameFacade | None = None):
+        self.game = game or GameFacade()
+        self.mapper = ApiMapper(self.game)
 
-    def _find_hero(self, name: str):
-        """Ищет героя без учёта регистра: сначала точное имя, затем по всему списку."""
-        hero = self._repository.find_by_name(name)
-        if hero is not None:
-            return hero
-        return next((item for item in self._repository.find_all()
-                     if item.name.casefold() == name.casefold()), None)
+    def heroes(self):
+        return [self.mapper.to_hero_response(hero) for hero in self.game.heroes]
 
-    def list_classes(self):
-        return [ApiMapper.hero_class(item) for item in HeroClass]
+    def hero(self, name: str):
+        return self.mapper.to_hero_response(self.game.get_hero(name))
 
-    def list_locations(self):
-        return [ApiMapper.location(item) for item in self.facade.get_locations()]
+    def create_hero(self, request: CreateHeroRequest):
+        hero = self.game.register_hero(request.name, request.hero_class_code)
+        return self.mapper.to_hero_response(hero)
 
-    def list_heroes(self):
-        with self._lock:
-            return [ApiMapper.hero_summary(hero) for hero in self._repository.find_all()]
+    def hero_classes(self):
+        return [self.mapper.to_hero_class_response(c) for c in self.game.hero_classes]
 
-    def create_hero(self, name: str, class_code: str):
-        clean_name = name.strip()
-        if not clean_name:
-            raise ApiError(400, "invalid_name", "Имя героя не может быть пустым")
-        with self._lock:
-            if self._find_hero(clean_name) is not None:
-                raise ApiError(409, "hero_already_exists", f"Герой с именем {clean_name} уже существует")
-            hero_class = next((item for item in HeroClass if item.code == class_code), None)
-            if hero_class is None:
-                raise ApiError(400, "unknown_hero_class", f"Неизвестный класс героя: {class_code}")
-            try:
-                hero = self.facade.create_hero(clean_name, hero_class)
-            except (TypeError, ValueError) as exc:
-                raise ApiError(400, "invalid_hero", str(exc)) from exc
-            hero.unlock_achievement("hero_created")
-            self._repository.save(hero)
-            return ApiMapper.hero(hero)
+    def locations(self):
+        return [self.mapper.to_location_response(loc) for loc in self.game.get_locations()]
 
-    def get_hero_object(self, name: str):
-        with self._lock:
-            hero = self._find_hero(name)
-        if hero is None:
-            raise ApiError(404, "hero_not_found", f"Герой с именем {name} не существует")
-        return hero
+    def tactics(self):
+        return [self.mapper.to_tactic_response(tactic) for tactic in self.game.tactics]
 
-    def get_hero(self, name: str):
-        return ApiMapper.hero(self.get_hero_object(name))
+    def shop(self):
+        return [self.mapper.to_item_response(item) for item in self.game.showcase]
 
-    def select_hero(self, name: str):
-        hero = self.get_hero_object(name)
-        with self._lock:
-            self._selected_hero = hero.name
-            hero.unlock_achievement("hero_selected")
-            self._repository.save(hero)
-        return ApiMapper.hero_summary(hero)
+    def buy(self, name: str, request: PurchaseRequest):
+        item = self.game.buy_item(name, request.item_code)
+        # Герой перечитывается из хранилища: с БД это уже новый экземпляр.
+        return self.mapper.to_trade_response(item, -item.price, self.hero(name))
 
-    def selected_hero(self):
-        with self._lock:
-            selected = self._selected_hero
-        if selected is None:
-            raise ApiError(404, "no_selected_hero", "Герой ещё не выбран")
-        return self.get_hero(selected)
+    def sell(self, name: str, request: InventoryRequest):
+        hero = self.game.get_hero(name)
+        item = self._check_inventory(hero, request)
+        price = self.game.sell_item(name, request.inventory_index)
+        return self.mapper.to_trade_response(item, price, self.hero(name))
 
-    def rest_hero(self, name: str):
-        hero = self.get_hero_object(name)
-        hero.restore_health()
-        with self._lock:
-            hero.unlock_achievement("first_rest")
-            self._repository.save(hero)
-        return ApiMapper.hero(hero)
+    def equip(self, name: str, request: InventoryRequest):
+        hero = self.game.get_hero(name)
+        self._check_inventory(hero, request)
+        item = self.game.equip_item(name, request.inventory_index)
+        return self.mapper.to_equipment_response(item, self.hero(name))
 
-    def delete_hero(self, name: str):
-        hero = self.get_hero_object(name)
-        with self._lock:
-            self._repository.delete(hero.name)
-            if self._selected_hero == hero.name:
-                self._selected_hero = None
+    def explore(self, name: str, request: ExpeditionRequest):
+        report = self.game.explore_hero(name, request.location_code, request.tactic_code)
+        return self.mapper.to_expedition_result_response(report, self.hero(name))
 
-    def list_achievements(self, name: str):
-        """Return safe API milestones earned by a hero."""
-        unlocked = self.get_hero_object(name).achievements
-        definitions = (
-            ("hero_created", "Первый герой", "Герой успешно создан через API."),
-            ("hero_selected", "Выбор героя", "Герой выбран активным."),
-            ("first_rest", "Передышка", "Герой воспользовался восстановлением здоровья."),
-        )
-        return [
-            {"code": code, "title": title, "description": description, "unlocked": code in unlocked}
-            for code, title, description in definitions
-        ]
+    def journal(self, name: str):
+        self.game.get_hero(name)  # у несуществующего героя журнала нет: 404
+        return [self.mapper.to_expedition_response(report) for report in self.game.get_journal(name)]
+
+    @staticmethod
+    def _check_inventory(hero: Hero, request: InventoryRequest) -> Item:
+        if not 0 <= request.inventory_index < len(hero.inventory):
+            raise InventoryIndexError()
+        return hero.inventory[request.inventory_index]

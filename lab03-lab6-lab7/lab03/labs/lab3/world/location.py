@@ -22,6 +22,7 @@ class ExpeditionReport:
     location_code: str
     battle: object
     rewards: Rewards
+    tactic_code: str = "balanced"
 
 
 class Location(ABC):
@@ -52,18 +53,19 @@ class Location(ABC):
     def set_experience_strategy(self, strategy: ExperienceStrategy):
         self._experience_strategy = strategy
 
-    def explore(self, hero, seed=None):
+    def explore(self, hero, seed=None, tactic=None):
         dice = Dice()
         actual_seed = dice.next_seed() if seed is None else seed
         dice.reseed(actual_seed)
         hero.restore_health()
         enemy = self._create_enemy()
-        battle_report = Battle(hero, enemy).run()
+        battle_report = Battle(hero, enemy, tactic).run()
         if battle_report.outcome == Outcome.VICTORY:
             rewards = self._reward(hero, enemy, dice)
         else:
             rewards = self._punish(hero)
-        return ExpeditionReport(actual_seed, self._code, battle_report, rewards)
+        tactic_code = tactic.code if tactic is not None else "balanced"
+        return ExpeditionReport(actual_seed, self._code, battle_report, rewards, tactic_code)
 
     def _reward(self, hero, enemy, dice):
         experience = self._experience_strategy.calculate(

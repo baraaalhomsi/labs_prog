@@ -15,3 +15,11 @@ class HeroClass(Enum):
 
     def get_starter_kit(self, catalog):
         return self._factory_class(catalog)
+
+    def evasion(self, level=1):
+        """Вероятность уклонения. В этой версии игры уклонения нет, поэтому 0."""
+        return 0.0
+
+    def barrier(self, level=1):
+        """Прочность барьера. В этой версии игры барьера нет, поэтому 0."""
+        return 0

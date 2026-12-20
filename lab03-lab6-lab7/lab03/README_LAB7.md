@@ -8,16 +8,17 @@ ORM **SQLAlchemy 2.0**. Данные больше не пропадают пос
 
 ```bash
 python -m pip install -r requirements.txt
-uvicorn labs.lab6.app:app --reload   # REST API, герои сохраняются в game.db
-python -m labs.lab3.main             # консольная игра с тем же репозиторием
-python -m labs.lab7.demo             # SQL-запросы ORM и проблема N+1
-pytest                               # все тесты, включая интеграционные
+python -m uvicorn labs.lab6.app:app --host localhost --port 8080   # REST API, герои в game.db
+python -m labs.lab3.main                                           # консольная игра с тем же репозиторием
+python -m labs.lab7.demo                                           # SQL-запросы ORM и проблема N+1
+python -m pytest                                                   # все тесты, включая интеграционные
 ```
 
 Настройки через переменные окружения:
 
 - `GAME_DB_URL`: адрес БД (по умолчанию `sqlite:///game.db`).
 - `GAME_STORAGE=memory`: вернуть хранение в памяти процесса, как было в лабе 6.
+- `GAME_SQL_ECHO=0`: не печатать SQL-запросы в консоль.
 
 ## Что где лежит
 
@@ -28,21 +29,28 @@ pytest                               # все тесты, включая инт�
 | `labs/lab7/mapper.py` | преобразование `Hero` ↔ сущности |
 | `labs/lab7/sql_repository.py` | `SqlAlchemyHeroRepository`: реализация `HeroRepository` |
 | `labs/lab7/schema.sql` | DDL таблиц для справки |
-| `labs/lab6/storage.py` | сборка `GameApiService` с репозиторием на БД |
-| `labs/lab6/service.py` | теперь хранит героев в `HeroRepository`, а не в словаре |
+| `labs/lab6/storage.py` | сборка игры с репозиторием на БД (`create_sql_service`) |
 | `tests/test_lab7_repository.py` | интеграционные тесты репозитория (SQLite в памяти) |
-| `tests/test_lab7_api.py` | API: герой и достижения переживают «перезапуск сервера» |
+| `tests/test_lab7_api.py` | API: герой, инвентарь и прогресс переживают «перезапуск сервера» |
 | `tests/test_lab7_caching.py` | тесты доп. задания про кеш |
 
-Таблицы: `heroes` (1) → `hero_items` (N, внешний ключ `hero_id`, слот WEAPON / ARMOR / INVENTORY),
-`hero_items` (1) → `item_enchantments` (N, `item_id`), `heroes` (1) → `hero_achievements` (N, `hero_id`).
+Таблицы:
+
+- `heroes`: `id`, `name` (уникальное), `class_code`, `hero_level`, `experience`, `gold`.
+- `hero_items`: `id`, `hero_id` (внешний ключ), `item_code`, `slot` (`WEAPON` / `ARMOR` / `BACKPACK`).
+- `item_enchantments`: `item_id` (внешний ключ), `enchantment_index`, `code`. Ключ составной: два одинаковых
+  зачарования отличаются только позицией в списке.
+- `hero_achievements`: `hero_id` (внешний ключ), `code`. Ключ составной.
+
+В консоли сервера видны все SQL-запросы (`echo` в SQLAlchemy, аналог `spring.jpa.show-sql`).
+Отключить вывод: `GAME_SQL_ECHO=0`.
 
 ## Что изменилось в старом коде
 
+- `GameFacade(catalog=None, repository=None)`: герои хранятся в репозитории (по умолчанию в памяти, на сервере в БД).
 - `Hero`: достижения (`achievements`, `unlock_achievement`) и фабрика `Hero.restore(...)` для сборки героя из БД.
 - `HeroRepository`: добавлен `find_all`; `CachingHeroRepository.save` при ошибке убирает героя из кеша.
 - `enchantment.py`: `enchantment_by_code` для восстановления зачарований.
-- `GameApiService`: принимает репозиторий; без аргумента работает на `InMemoryHeroRepository` (тесты лабы 6 не менялись).
 - `app.py`: если сервис не передан, БД подключается при старте сервера (`lifespan`).
 - `main.py` (консоль): выбор сохранённого героя из БД, сохранение после каждого действия.
 
@@ -78,4 +86,9 @@ pytest                               # все тесты, включая инт�
    подключение, учёт изменений объектов в сессии.
 7. **Интеграционный тест.** Реальная БД (SQLite в памяти), реальный репозиторий: `repository.save(hero)` пишет данные,
    `repository.find_by_name(...)` читает их обратно (новая сессия), `assert` сравнивает поля. БД создаётся
-   заново для каждого теста (фикстура `engine`). `test_hero_and_achievements_survive_server_restart` делает то же через HTTP.
+   заново для каждого теста (фикстура `engine`). `test_inventory_survives_server_restart` делает то же через HTTP.
+
+## Дополнительные задания
+
+- **Кеш после ошибки сохранения:** выполнено (`CachingHeroRepository.save`, `tests/test_lab7_caching.py`).
+- **Журнал экспедиций в БД:** не выполнено. Журнал по контракту лабы 6 хранится в памяти сервера.

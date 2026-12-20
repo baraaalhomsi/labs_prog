@@ -36,6 +36,10 @@ class Bow(Weapon):
         super().__init__(code, name, base_price, damage)
         self._critical_chance = critical_chance
 
+    @property
+    def critical_chance(self):
+        return self._critical_chance
+
     def roll_damage(self):
         if Dice().chance(self._critical_chance):
             return Hit(self.damage * 2, True)
@@ -58,6 +62,14 @@ class Staff(Weapon):
     @property
     def _max_damage(self):
         return round(self.damage * (1 + self._scatter))
+
+    @property
+    def min_damage(self):
+        return self._min_damage
+
+    @property
+    def max_damage(self):
+        return self._max_damage
 
     def roll_damage(self):
         return Hit(Dice().roll(self._min_damage, self._max_damage))

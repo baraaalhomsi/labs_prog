@@ -154,17 +154,17 @@ class TestRelations:
             hero_id = session.scalar(select(HeroEntity.id).where(HeroEntity.name == "Артур"))
             slots = session.scalars(
                 select(HeroItemEntity.slot).where(HeroItemEntity.hero_id == hero_id)
-                .order_by(HeroItemEntity.position)
+                .order_by(HeroItemEntity.id)
             ).all()
 
-        assert slots == ["WEAPON", "ARMOR", "INVENTORY", "INVENTORY", "INVENTORY"]
+        assert slots == ["WEAPON", "ARMOR", "BACKPACK", "BACKPACK", "BACKPACK"]
 
     def test_item_cannot_reference_missing_hero(self, session_factory):
         from sqlalchemy.exc import IntegrityError
 
         with pytest.raises(IntegrityError):
             with session_factory.begin() as session:
-                session.add(HeroItemEntity(hero_id=999, item_code="x", slot="WEAPON", position=0))
+                session.add(HeroItemEntity(hero_id=999, item_code="x", slot="WEAPON"))
 
 
 class TestTransactions:

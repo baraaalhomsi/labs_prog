@@ -14,20 +14,18 @@ create table hero_items (
     id integer primary key autoincrement,
     hero_id integer not null references heroes(id),
     item_code varchar(255) not null,
-    slot varchar(255) not null,      -- WEAPON / ARMOR / INVENTORY
-    position integer not null
+    slot varchar(255) not null      -- WEAPON / ARMOR / BACKPACK
 );
 
 create table item_enchantments (
-    id integer primary key autoincrement,
     item_id integer not null references hero_items(id),
-    position integer not null,
-    code varchar(255) not null
+    enchantment_index integer not null,
+    code varchar(255) not null,
+    primary key (item_id, enchantment_index)
 );
 
 create table hero_achievements (
-    id integer primary key autoincrement,
     hero_id integer not null references heroes(id),
     code varchar(255) not null,
-    unique (hero_id, code)
+    primary key (hero_id, code)
 );

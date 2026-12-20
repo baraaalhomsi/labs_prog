@@ -1,72 +1,57 @@
-# Lab 6 — REST API (реализованная безопасная часть)
+# Лабораторная работа 6 — REST API для игры
 
-В проект добавлен HTTP-слой на **FastAPI**. Существующая логика Lab 3 вызывается через `GameFacade`; игровые механики не дублируются в контроллерах.
+Игра из лабы 3 доступна по HTTP (FastAPI + Pydantic). Контроллеры вызывают игру через `GameFacade`,
+консольный запуск (`python -m labs.lab3.main`) продолжает работать.
 
-## Установка и запуск
-
-Из корня проекта:
+## Запуск
 
 ```bash
 python -m pip install -r requirements.txt
-uvicorn labs.lab6.app:app --reload
+python -m uvicorn labs.lab6.app:app --host localhost --port 8080
 ```
 
-После запуска доступны:
+- Swagger UI: http://localhost:8080/docs, описание OpenAPI: http://localhost:8080/openapi
+- Тесты: `python -m pytest`
 
-- Swagger UI: `http://127.0.0.1:8000/docs`
-- OpenAPI JSON: `http://127.0.0.1:8000/openapi.json`
-- Проверка сервера: `http://127.0.0.1:8000/`
+## Контракт API
 
-## Реализованные маршруты
+| Метод и адрес | Что делает | Ответ |
+|---------------|-----------|-------|
+| `GET /api/v1/hero-classes` | Классы героев со стартовым снаряжением | `200` |
+| `GET /api/v1/locations` | Локации | `200` |
+| `GET /api/v1/tactics` | Тактики боя | `200` |
+| `GET /api/v1/shop/items` | Ассортимент магазина | `200` |
+| `GET /api/v1/heroes` | Сохранённые герои | `200` |
+| `POST /api/v1/heroes` | Создать героя | `201` + `Location` |
+| `GET /api/v1/heroes/{heroName}` | Состояние героя | `200` |
+| `POST /api/v1/heroes/{heroName}/purchases` | Купить предмет | `200` |
+| `POST /api/v1/heroes/{heroName}/sales` | Продать предмет | `200` |
+| `POST /api/v1/heroes/{heroName}/equipment-changes` | Сменить экипировку | `200` |
+| `POST /api/v1/heroes/{heroName}/expeditions` | Экспедиция | `200` |
+| `GET /api/v1/heroes/{heroName}/expeditions` | Журнал (с запуска сервера) | `200` |
 
-| Метод | URL | Назначение |
-|---|---|---|
-| GET | `/api/v1/classes` | Список классов героев |
-| GET | `/api/v1/locations` | Список локаций |
-| GET | `/api/v1/heroes` | Список созданных через API героев |
-| POST | `/api/v1/heroes` | Создание героя, ответ `201` и заголовок `Location` |
-| GET | `/api/v1/heroes/{name}` | Просмотр состояния героя |
-| POST | `/api/v1/heroes/{name}/select` | Выбор активного героя |
-| GET | `/api/v1/heroes/selected/current` | Получение выбранного героя |
-| POST | `/api/v1/gameplay/heroes/{name}/rest` | Восстановление здоровья героя |
-| GET | `/api/v1/heroes/{name}/achievements` | Безопасные достижения за действия API: создание, выбор, отдых |
+Поля JSON в `camelCase`. Ошибки приходят в виде `{"code": ..., "message": ..., "fields": [...]}`:
+`VALIDATION_ERROR`, `UNKNOWN_CODE`, `INVALID_INVENTORY_INDEX` (400), `HERO_NOT_FOUND` (404),
+`HERO_NAME_TAKEN`, `INSUFFICIENT_GOLD` (409), `INTERNAL_ERROR` (500, без стектрейса).
 
-Пример тела запроса для создания героя:
+Пример запроса создания героя: `{"name": "Merlin", "heroClassCode": "mage"}`.
 
-```json
-{
-  "name": "Arthur",
-  "hero_class": "warrior"
-}
-```
+## Структура
 
-## Архитектура
+| Файл | Роль |
+|------|------|
+| `labs/lab6/controllers/` | HTTP-слой: адреса, статусы, документация |
+| `labs/lab6/service.py` | `GameApiService`: проверка запросов, вызов фасада, сборка ответа |
+| `labs/lab6/mapper.py` | игровые объекты → DTO |
+| `labs/lab6/requests.py`, `responses.py` | DTO запросов и ответов (валидация Pydantic) |
+| `labs/lab6/handlers.py` | исключения → JSON с кодом ошибки |
+| `labs/lab6/app.py` | сборка приложения |
+| `labs/lab3/game_facade.py` | фасад игры (методы `register_hero`, `buy_item`, `explore_hero` и другие) |
 
-- `requests.py` — DTO входящих запросов и валидация Pydantic.
-- `responses.py` — DTO ответов API.
-- `controllers/` — HTTP-маршруты.
-- `service.py` — координация запросов и вызов существующего `GameFacade`.
-- `mapper.py` — преобразование игровых объектов в структуры API.
-- `dependencies.py` — внедрение сервиса через FastAPI `Depends`.
-- `handlers.py`, `api_error.py` — единый формат ошибок.
-- `inventory_errors.py` — тип доменной ошибки для будущих проверок инвентаря; операции с предметами этим API не открыты.
+## Что добавлено в игру (чтобы выполнить контракт)
 
-## Ошибки
-
-- `400` — некорректное имя или неизвестный класс.
-- `404` — герой не найден либо герой ещё не выбран.
-- `409` — герой с таким именем уже существует.
-- `422` — тело запроса не прошло валидацию Pydantic.
-- `500` — внутренняя ошибка; traceback клиенту не отправляется.
-
-## Тесты
-
-```bash
-pytest
-```
-
-Проверены старые тесты Lab 3 и интеграционные HTTP-тесты Lab 6. В текущей сборке результат: **33 passed**.
-
-## Границы реализации
-
-Это не полная реализация задания Lab 6. В этой версии доступны каталог классов и локаций, создание и выбор героя, просмотр его основных характеристик и восстановление здоровья. Не реализованы экспедиции и история экспедиций, а также операции магазина/инвентаря. Добавлены только безопасные достижения за создание, выбор и отдых героя; это не система достижений исходной игровой механики. Данные героев, созданных через API, хранятся в памяти процесса и сбрасываются после перезапуска сервера. Поэтому архив нельзя выдавать за полностью закрывающее все требования лабораторной работу.
+- Исключения `HeroNotFoundError`, `HeroAlreadyExistsError`, `InsufficientGoldError` (`labs/lab3/core/errors.py`).
+- Тактики боя `balanced`, `aggressive`, `cautious` (`labs/lab3/tactic/tactics.py`): меняют урон героя и урон по нему.
+- Достижения `first-victory`, `level-up`, `dragon-slayer` (`labs/lab3/progress/achievements.py`).
+- Журнал экспедиций в памяти фасада; публичные `min_damage` / `max_damage` у посоха и `critical_chance` у лука.
+- В этой версии игры нет уклонения и барьера, поэтому `evasion` и `barrier` в ответах равны 0.

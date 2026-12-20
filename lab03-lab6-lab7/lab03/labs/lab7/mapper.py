@@ -4,7 +4,7 @@ from ..lab3.hero.hero_class import HeroClass
 from ..lab3.items.enchantment import enchantment_by_code
 from .entities import (
     HeroAchievementEntity, HeroEntity, HeroItemEntity, ItemEnchantmentEntity,
-    SLOT_ARMOR, SLOT_INVENTORY, SLOT_WEAPON,
+    SLOT_ARMOR, SLOT_BACKPACK, SLOT_WEAPON,
 )
 
 
@@ -23,10 +23,12 @@ class HeroMapper:
         # Пересобираем предметы целиком: старые строки удалит delete-orphan.
         entity.items.clear()
         ordered = [(SLOT_WEAPON, hero.weapon), (SLOT_ARMOR, hero.armor)]
-        ordered += [(SLOT_INVENTORY, item) for item in hero.inventory]
-        for position, (slot, item) in enumerate(ordered):
-            entity.items.append(self._to_item_entity(item, slot, position))
+        ordered += [(SLOT_BACKPACK, item) for item in hero.inventory]
+        for slot, item in ordered:
+            entity.items.append(self._to_item_entity(item, slot))
 
+        # Достижения синхронизируем разницей, а не пересобираем: SQLAlchemy выполняет INSERT
+        # раньше DELETE, и повторная вставка того же (hero_id, code) нарушила бы UNIQUE.
         wanted = set(hero.achievements)
         for existing in list(entity.achievements):
             if existing.code not in wanted:
@@ -37,11 +39,11 @@ class HeroMapper:
         return entity
 
     @staticmethod
-    def _to_item_entity(item, slot: str, position: int) -> HeroItemEntity:
-        item_entity = HeroItemEntity(item_code=item.code, slot=slot, position=position)
+    def _to_item_entity(item, slot: str) -> HeroItemEntity:
+        item_entity = HeroItemEntity(item_code=item.code, slot=slot)
         for index, enchantment in enumerate(item.enchantments):
             item_entity.enchantments.append(
-                ItemEnchantmentEntity(position=index, code=enchantment.code)
+                ItemEnchantmentEntity(enchantment_index=index, code=enchantment.code)
             )
         return item_entity
 

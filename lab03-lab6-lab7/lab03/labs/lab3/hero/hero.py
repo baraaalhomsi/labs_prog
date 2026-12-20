@@ -4,6 +4,7 @@ from ..items.armor import Armor
 from ..items.item import Item
 from ..items.weapon import Weapon
 from .hero_class import HeroClass
+from ..core.errors import InsufficientGoldError
 from ..core.events import Event, EventManager
 
 class Hero(Combatant):
@@ -71,7 +72,11 @@ class Hero(Combatant):
 
     def roll_damage(self):
         hit = self._weapon.roll_damage()
-        return Hit(hit.damage + (self._level - 1) * self.DAMAGE_PER_LEVEL, hit.critical)
+        return Hit(hit.damage + self.level_damage_bonus, hit.critical)
+
+    @property
+    def level_damage_bonus(self):
+        return (self._level - 1) * self.DAMAGE_PER_LEVEL
 
     def receive_hit(self, damage):
         dealt = max(1, round(damage * (1 - self._armor.defense)))
@@ -116,7 +121,7 @@ class Hero(Combatant):
         if amount < 0:
             raise ValueError("Сумма не может быть отрицательной")
         if amount > self._gold:
-            raise ValueError(f"Не хватает золота: нужно {amount}, есть {self._gold}")
+            raise InsufficientGoldError(amount, self._gold)
         self._gold -= amount
 
     def add_item(self, item):

@@ -1,16 +1,27 @@
-from fastapi import APIRouter, Depends
-from ..dependencies import get_game_service
-from ..service import GameApiService
-from ..responses import HeroClassResponse, LocationResponse
+from fastapi import APIRouter
 
-router = APIRouter(prefix="/api/v1", tags=["Catalog"])
+from ..dependencies import Game
+from ..responses import HeroClassResponse, ItemResponse, LocationResponse, TacticResponse
 
 
-@router.get("/classes", response_model=list[HeroClassResponse], summary="Список классов героев")
-def list_classes(service: GameApiService = Depends(get_game_service)):
-    return service.list_classes()
+router = APIRouter(prefix="/api/v1", tags=["Игровой каталог"])
 
 
-@router.get("/locations", response_model=list[LocationResponse], summary="Список локаций")
-def list_locations(service: GameApiService = Depends(get_game_service)):
-    return service.list_locations()
+@router.get("/hero-classes", summary="Классы героев и стартовое снаряжение")
+def hero_classes(game: Game) -> list[HeroClassResponse]:
+    return game.hero_classes()
+
+
+@router.get("/locations", summary="Локации и рекомендуемые уровни")
+def locations(game: Game) -> list[LocationResponse]:
+    return game.locations()
+
+
+@router.get("/tactics", summary="Тактики боя")
+def tactics(game: Game) -> list[TacticResponse]:
+    return game.tactics()
+
+
+@router.get("/shop/items", summary="Ассортимент магазина")
+def shop(game: Game) -> list[ItemResponse]:
+    return game.shop()

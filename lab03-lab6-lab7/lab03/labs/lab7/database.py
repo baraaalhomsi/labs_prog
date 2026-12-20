@@ -18,10 +18,10 @@ def create_db_engine(url: str | None = None, echo: bool = False):
     options = {"echo": echo}
 
     if url.startswith("sqlite"):
+        options["connect_args"] = {"check_same_thread": False}  # FastAPI работает в пуле потоков
         if url in ("sqlite://", "sqlite:///:memory:"):
             # БД в памяти живёт, пока открыто соединение, поэтому держим одно на всех.
             options["poolclass"] = StaticPool
-            options["connect_args"] = {"check_same_thread": False}
         engine = create_engine(url, **options)
 
         @event.listens_for(engine, "connect")

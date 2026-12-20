@@ -1,7 +1,15 @@
-"""FastAPI dependencies."""
-from fastapi import Request
+from collections.abc import AsyncIterator
+from typing import Annotated
+
+from fastapi import Depends, Request
+
 from .service import GameApiService
 
 
-def get_game_service(request: Request) -> GameApiService:
-    return request.app.state.game_service
+async def get_game(request: Request) -> AsyncIterator[GameApiService]:
+    # Запросы работают с общим игровым состоянием по очереди.
+    async with request.app.state.game_lock:
+        yield request.app.state.game
+
+
+Game = Annotated[GameApiService, Depends(get_game)]
